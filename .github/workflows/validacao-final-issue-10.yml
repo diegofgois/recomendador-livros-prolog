@@ -1,0 +1,50 @@
+name: Validacao final integrada issue 10
+on:
+  push:
+    branches: [test/issue-10-validacao-final]
+permissions:
+  contents: read
+jobs:
+  plunit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c1d6209dc175184bdb85c34a672a827fe9c8df68
+      - name: Instalar SWI-Prolog
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y swi-prolog-nox
+          swipl --version
+          git rev-parse HEAD
+          test -f src/recomendador.pl
+          git status --porcelain
+      - name: Validar entrada oficial e consultas
+        run: |
+          swipl -q -g "use_module('src/recomendador'),forall(member(P,[livro/2,autor/2,escrito_por/2,genero/2,genero_livro/2,usuario/2,gosta/2,recomendar/2,recomendar/3]),current_predicate(user:P)),halt" 
+          swipl -q -s src/consultas/exemplos.pl -g "forall(usuario(U,_),(findall(I,recomendar(U,I),L),length(L,N),format('~w: ~w~n',[U,N]))),halt"
+          swipl -q -s src/consultas/exemplos.pl -g "findall(T,recomendar(mariana,harry_potter_pedra_filosofal,T),Ts),writeln(Ts),findall(T,recomendar(ana,dom_casmurro,T),As),writeln(As),findall(I,recomendar(usuario_inexistente_teste,I),Is),writeln(Is),halt"
+          swipl -q -s src/consultas/exemplos.pl -g "findall(U,(usuario(U,_),findall(G,gosta(U,G),Gs),sort(Gs,[_])),Unica),findall(U,(usuario(U,_),\\+ gosta(U,_)),Sem),findall(U,(usuario(U,_),once(gosta(U,_)),\\+ (gosta(U,G),genero_livro(L,G),livro(L,_))),SemLivro),format('Perfis unica: ~w; sem preferencia: ~w; sem livro: ~w~n',[Unica,Sem,SemLivro]),halt"
+      - name: PlUnit base oficial sem alteracoes
+        run: |
+          swipl -s tests/recomendacoes_tests.pl -g run_tests -t halt
+          git diff --exit-code
+      - name: PlUnit cenarios sinteticos apenas no runner
+        run: |
+          cat >> src/base_conhecimento/usuarios.pl <<'PROLOG'
+          :- discontiguous usuario/2.
+          :- discontiguous gosta/2.
+          usuario(qa_uma_preferencia_teste, 'QA uma preferencia').
+          usuario(qa_sem_preferencia_teste, 'QA sem preferencia').
+          usuario(qa_sem_livros_teste, 'QA sem livros').
+          gosta(qa_uma_preferencia_teste, romance).
+          gosta(qa_sem_livros_teste, qa_genero_sem_livros_teste).
+          PROLOG
+          cat >> src/base_conhecimento/generos.pl <<'PROLOG'
+          :- discontiguous genero/2.
+          genero(qa_genero_sem_livros_teste, 'QA genero sem livros').
+          PROLOG
+          swipl -q -s src/consultas/exemplos.pl -g "findall(I,recomendar(qa_uma_preferencia_teste,I),L),length(L,5),writeln(L),findall(I,recomendar(qa_sem_preferencia_teste,I),[]),findall(I,recomendar(qa_sem_livros_teste,I),[]),halt"
+          swipl -s tests/recomendacoes_tests.pl -g run_tests -t halt
+          git restore src/base_conhecimento/usuarios.pl src/base_conhecimento/generos.pl
+          git diff --exit-code

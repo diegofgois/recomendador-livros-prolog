@@ -1,0 +1,23 @@
+name: Testar recomendador unificado online
+on:
+  push:
+    branches: [demo/prolog-online-completo]
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar SWI-Prolog
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y swi-prolog-nox
+          swipl --version
+      - name: Demonstracao slide 7 e slide 8
+        run: |
+          swipl -q -s recomendador_online.pl -g "findall(Id,recomendar(joao,Id),Livros),length(Livros,Total),writeln(Livros),writeln(Total),Total=14,halt"
+          swipl -q -s recomendador_online.pl -g "(recomendar(ana,o_hobbit)->writeln(true),halt(1);writeln(false)),halt"
+          swipl -q -s recomendador_online.pl -g "forall(usuario(U,_),(findall(I,recomendar(U,I),L),length(L,N),format('~w: ~w~n',[U,N]))),halt"
+      - name: Suite original unificada
+        run: swipl -s recomendador_completo.pl -g run_tests -t halt
